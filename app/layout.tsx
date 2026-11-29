@@ -4,19 +4,19 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: {
-    default: 'Multilink - Universal Music Links',
-    template: '%s | Multilink',
+    default: 'Slub Music - Universal Music Links',
+    template: '%s | Slub Music',
   },
   description: 'Search and cross-link tracks across YouTube, Spotify, and Apple Music.',
   openGraph: {
-    title: 'Multilink - Universal Music Links',
+    title: 'Slub Music - Universal Music Links',
     description: 'Search and cross-link tracks across YouTube, Spotify, and Apple Music.',
-    siteName: 'Multilink',
+    siteName: 'Slub Music',
     type: 'website',
   },
   twitter: {
     card: 'summary',
-    title: 'Multilink - Universal Music Links',
+    title: 'Slub Music - Universal Music Links',
     description: 'Search and cross-link tracks across YouTube, Spotify, and Apple Music.',
   },
 };

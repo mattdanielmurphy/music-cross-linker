@@ -99,29 +99,29 @@ describe('YouTube title parsing', () => {
 });
 
 describe('Page Title & Share Metadata Formatting', () => {
-  it('formats artist and track title as "Artist - Title | Multilink"', () => {
+  it('formats artist and track title as "Artist - Title | Slub Music"', () => {
     expect(buildPageTitle('Daniel Lanois', 'Belladonna')).toBe(
-      'Daniel Lanois - Belladonna | Multilink'
+      'Daniel Lanois - Belladonna | Slub Music'
     );
     expect(buildPageTitle('Daft Punk', 'Alive 2007')).toBe(
-      'Daft Punk - Alive 2007 | Multilink'
+      'Daft Punk - Alive 2007 | Slub Music'
     );
     expect(buildPageTitle('Pink Floyd', 'Dark Side of the Moon')).toBe(
-      'Pink Floyd - Dark Side of the Moon | Multilink'
+      'Pink Floyd - Dark Side of the Moon | Slub Music'
     );
   });
 
   it('strips noise tags from title before building page title', () => {
     expect(
       buildPageTitle('Led Zeppelin', 'Physical Graffiti (Full Album) [Official Video]')
-    ).toBe('Led Zeppelin - Physical Graffiti | Multilink');
+    ).toBe('Led Zeppelin - Physical Graffiti | Slub Music');
   });
 
-  it('handles single item / missing artist as "Title | Multilink"', () => {
-    expect(buildPageTitle(null, 'Belladonna')).toBe('Belladonna | Multilink');
-    expect(buildPageTitle('', 'Alive 2007')).toBe('Alive 2007 | Multilink');
+  it('handles single item / missing artist as "Title | Slub Music"', () => {
+    expect(buildPageTitle(null, 'Belladonna')).toBe('Belladonna | Slub Music');
+    expect(buildPageTitle('', 'Alive 2007')).toBe('Alive 2007 | Slub Music');
     expect(buildPageTitle('Unknown Artist', 'Belladonna')).toBe(
-      'Belladonna | Multilink'
+      'Belladonna | Slub Music'
     );
   });
 

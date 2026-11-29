@@ -41,7 +41,7 @@ export default function Home() {
     <main className="main-content">
       <div className="track-card">
         <header className="track-header">
-          <h1 className="track-title accent-text">Music Cross Linker</h1>
+          <h1 className="track-title accent-text">Slub Music</h1>
           <p className="track-artist">Convert and share music links seamlessly.</p>
         </header>
 

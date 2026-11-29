@@ -355,7 +355,7 @@ export function parseMusicTitle(title: string): { primary: string; secondary: st
 }
 
 /**
- * Builds the page and share title in the format "Artist - Album/Track | Multilink"
+ * Builds the page and share title in the format "Artist - Album/Track | Slub Music"
  */
 export function buildPageTitle(artist?: string | null, track?: string | null): string {
   const cleanTrack = track ? cleanYouTubeTitle(track) : '';
@@ -363,15 +363,15 @@ export function buildPageTitle(artist?: string | null, track?: string | null): s
   const hasArtist = Boolean(cleanArt && cleanArt.toLowerCase() !== 'unknown artist');
 
   if (hasArtist && cleanTrack) {
-    return `${cleanArt} - ${cleanTrack} | Multilink`;
+    return `${cleanArt} - ${cleanTrack} | Slub Music`;
   }
   if (cleanTrack) {
-    return `${cleanTrack} | Multilink`;
+    return `${cleanTrack} | Slub Music`;
   }
   if (hasArtist) {
-    return `${cleanArt} | Multilink`;
+    return `${cleanArt} | Slub Music`;
   }
-  return 'Multilink - Universal Music Links';
+  return 'Slub Music - Universal Music Links';
 }
 
 /**

@@ -1,4 +1,4 @@
-# 🎵 Music Cross Linker
+# 🎵 Slub Music
 
 <div align="center">
 
@@ -22,7 +22,7 @@ Transform any YouTube, Spotify, or Apple Music link into a universal, dynamicall
 
 Sharing music links across different platforms is notoriously frustrating. A friend on Apple Music cannot easily open a Spotify URL, and YouTube links lack one-tap integration with streaming libraries. Existing tools like Songlink / Odesli solve this, but rely on paid API tiers or rate-limited third-party services.
 
-**Music Cross Linker** is a high-performance, self-hosted alternative that resolves track and album cross-links across **YouTube**, **Spotify**, and **Apple Music** completely free, without any paid developer accounts or official Spotify Web API keys.
+**Slub Music** (music.slub.cc, formerly Music Cross Linker) is a high-performance, self-hosted alternative that resolves track and album cross-links across **YouTube**, **Spotify**, and **Apple Music** completely free, without any paid developer accounts or official Spotify Web API keys.
 
 ### 🌟 Key Highlights
 

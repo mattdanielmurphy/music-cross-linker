@@ -251,7 +251,7 @@ function buildMeta(
     openGraph: {
       title: pageTitle,
       description: pageDescription,
-      siteName: 'Multilink',
+      siteName: 'Slub Music',
       type: embed ? 'video.other' : 'music.song',
       images: imageUrl
         ? [{ url: imageUrl, width: imageWidth, height: imageHeight, alt: pageTitle }]
