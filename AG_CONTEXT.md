@@ -25,7 +25,7 @@ A URL shortener/redirector for music links (like Song.link / Odesli), but
 self-hosted with our own matching logic. You give it a link to a song/album
 on YouTube, Spotify, or Apple Music, and it finds the equivalent link on the
 other platforms and serves a page with all three ("Track View") at a stable
-short URL like `/daniel-lanois/belladonna`.
+short URL like `music.slub.cc/daniel-lanois/belladonna`. Live at https://music.slub.cc (Slub Music; music.mattmurphy.ca 308-redirects there via `next.config.ts`).
 
 Two very different flows hit the same catch-all route, `app/[...url]/page.tsx`:
 
