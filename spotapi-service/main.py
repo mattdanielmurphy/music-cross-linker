@@ -2,6 +2,7 @@ import re
 import time
 import logging
 import difflib
+import unicodedata
 from itertools import zip_longest
 from fastapi import FastAPI
 
@@ -44,10 +45,20 @@ _EDITION_SUFFIX_RE = re.compile(
 )
 
 
+def _fold(s: str) -> str:
+    """Shared first step, mirroring normalizeForMatch in urlResolver.ts: accents off,
+    apostrophes dropped (so "Can't" == "Cant", not "can t"), & read as "and"."""
+    s = unicodedata.normalize("NFKD", s)
+    s = "".join(ch for ch in s if not unicodedata.combining(ch))
+    s = s.lower()
+    s = re.sub(r"['\u2019\u2018`]", "", s)
+    return s.replace("&", " and ")
+
+
 def _normalize(s: str) -> str:
     if not s:
         return ""
-    s = s.lower()
+    s = _fold(s)
     s = re.sub(r"[\(\[\{].*?[\)\]\}]", "", s)  # strip parenthetical/bracketed content
     s = _EDITION_SUFFIX_RE.sub("", s)  # strip dash-suffixed edition descriptors
     s = re.sub(r"(?<=\d)\s*[\-–—]\s*(?=\d)", "-", s)  # preserve hyphenated number ranges e.g. 85-92
@@ -59,7 +70,7 @@ def _normalize(s: str) -> str:
 def _normalize_with_articles(s: str) -> str:
     if not s:
         return ""
-    s = s.lower()
+    s = _fold(s)
     s = re.sub(r"[\(\[\{].*?[\)\]\}]", "", s)
     s = _EDITION_SUFFIX_RE.sub("", s)
     s = re.sub(r"(?<=\d)\s*[\-–—]\s*(?=\d)", "-", s)

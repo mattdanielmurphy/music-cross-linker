@@ -485,6 +485,7 @@ export interface CachedMatch {
   /** Manual pick explicitly flagged "this isn't right, but it's the closest
    *  available" — never true for matched_by = 'auto'. */
   uncertain?: boolean;
+  updated_at?: Date | string | null;
 }
 
 export interface EntityContext {
@@ -619,10 +620,10 @@ export async function resolveEntity(
 
     if (!typeHint || trackKey) {
       const matches = await sql`
-        SELECT platform, matched_url, matched_by, uncertain FROM entity_matches WHERE entity_id = ${entityId}
+        SELECT platform, matched_url, matched_by, uncertain, updated_at FROM entity_matches WHERE entity_id = ${entityId}
       `;
       for (const m of matches) {
-        cached[m.platform as Platform] = { url: m.matched_url, matched_by: m.matched_by, uncertain: !!m.uncertain };
+        cached[m.platform as Platform] = { url: m.matched_url, matched_by: m.matched_by, uncertain: !!m.uncertain, updated_at: m.updated_at };
       }
     }
 
@@ -831,6 +832,9 @@ export async function resolveApplePlatform(ctx: EntityContext, sourceUrl?: strin
   };
 }
 
+/** How long a saved low-confidence auto match is trusted before searching again. */
+const LOW_MATCH_RECHECK_MS = 6 * 60 * 60 * 1000;
+
 export async function resolveSpotifyPlatform(ctx: EntityContext, sourceUrl?: string): Promise<PlatformResult> {
   const { entityId, cleanTitle, cleanArtist, searchTerm, isAlbum: ctxIsAlbum, cached } = ctx;
   let isAlbum = ctxIsAlbum;
@@ -879,7 +883,36 @@ export async function resolveSpotifyPlatform(ctx: EntityContext, sourceUrl?: str
     };
   }
 
+  const baseUrl = process.env.SPOTAPI_URL;
+  const searchSpotify = async (): Promise<SpotapiResult | null> => {
+    if (ctx.typeHint === 'track') {
+      const trackResult = baseUrl ? await callSpotapiEntity(baseUrl, 'search-track', searchTerm, cleanTitle, cleanArtist) : null;
+      return trackResult?.url ? trackResult : null;
+    }
+    return searchSpotifyViaSpotapi(searchTerm, isAlbum, cleanTitle, cleanArtist);
+  };
+  let prefetched: SpotapiResult | null | undefined;
+
   if (cached.spotify) {
+    const candidates = await sql`SELECT * FROM match_candidates WHERE entity_id = ${entityId} AND platform = 'spotify' ORDER BY confidence DESC NULLS LAST, rank ASC`;
+    const active = candidates.find((c: any) => c.candidate_url === cached.spotify?.url) || candidates[0];
+    const isCachedAlbum = active?.candidate_url?.includes('/album/');
+
+    // A saved "uncertain" auto pick gets searched again now and then: the matcher
+    // improves (e.g. "Cant" vs "Can't"), and a confident hit should replace it.
+    const lowAuto = cached.spotify.matched_by === 'auto' && active?.confidence != null && Number(active.confidence) < 1;
+    const savedAt = cached.spotify.updated_at ? new Date(cached.spotify.updated_at).getTime() : 0;
+    if (lowAuto && Date.now() - savedAt > LOW_MATCH_RECHECK_MS) {
+      const fresh = await searchSpotify();
+      if (fresh?.confidence === 'high') {
+        prefetched = fresh;
+      } else {
+        await sql`UPDATE entity_matches SET updated_at = now() WHERE entity_id = ${entityId} AND platform = 'spotify' AND matched_by = 'auto'`;
+      }
+    }
+  }
+
+  if (cached.spotify && prefetched === undefined) {
     const candidates = await sql`SELECT * FROM match_candidates WHERE entity_id = ${entityId} AND platform = 'spotify' ORDER BY confidence DESC NULLS LAST, rank ASC`;
     const active = candidates.find((c: any) => c.candidate_url === cached.spotify?.url) || candidates[0];
     const isCachedAlbum = active?.candidate_url?.includes('/album/');
@@ -895,13 +928,7 @@ export async function resolveSpotifyPlatform(ctx: EntityContext, sourceUrl?: str
     };
   }
 
-  const baseUrl = process.env.SPOTAPI_URL;
-  const trackResult = ctx.typeHint === 'track' && baseUrl
-    ? await callSpotapiEntity(baseUrl, 'search-track', searchTerm, cleanTitle, cleanArtist)
-    : null;
-  const result = ctx.typeHint === 'track'
-    ? (trackResult?.url ? trackResult : null)
-    : await searchSpotifyViaSpotapi(searchTerm, isAlbum, cleanTitle, cleanArtist);
+  const result = prefetched !== undefined ? prefetched : await searchSpotify();
   let spotifyUrl: string;
   let matchedBy: string | null = null;
   let spotifyMeta: { title: string | null; artist: string | null; thumbnail_url: string | null } | null = null;
