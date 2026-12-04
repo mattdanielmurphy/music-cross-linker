@@ -313,6 +313,15 @@ body {
   margin: 1rem 0 .5rem 0;
 }
 
+.apple-open-label { font-size: 0.7rem; line-height: 1.2; }
+.apple-alternatives { display: flex; flex-wrap: wrap; gap: 0.35rem 0.8rem; margin-top: 0.4rem; }
+.apple-alternatives a, .apple-alternatives button { font: inherit; font-size: 0.72rem; color: var(--text-secondary); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.apple-library { margin-top: 0.5rem; }
+.library-button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; max-width: 100%; box-sizing: border-box; padding: 0.5rem 0.75rem; border: 1px solid var(--btn-secondary-border); border-radius: var(--radius-md); background: var(--btn-secondary-bg); color: var(--text-primary); font: inherit; font-size: 0.8rem; text-decoration: none; cursor: pointer; }
+.library-button:disabled { opacity: 0.65; cursor: wait; }
+.library-button:active { transform: scale(0.98); }
+.apple-action-status { color: var(--text-secondary); font-size: 0.75rem; margin: 0.4rem 0; }
+
 .btn-link {
   display: flex;
   align-items: center;
@@ -533,6 +542,7 @@ body {
 }
 
 .global-url-tip-footer code {
+  overflow-wrap: anywhere;
   background: rgba(255, 255, 255, 0.06);
   padding: 0.15rem 0.35rem;
   border-radius: 4px;

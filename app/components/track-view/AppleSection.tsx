@@ -1,5 +1,6 @@
 import { resolveApplePlatform, EntityContext } from '../../lib/urlResolver';
 import PlatformButton from './PlatformButton';
+import { canAddToAppleLibrary } from '../../lib/musickitToken';
 
 export default async function AppleSection({ ctx, sourceUrl }: { ctx: EntityContext; sourceUrl?: string }) {
   const result = await resolveApplePlatform(ctx, sourceUrl);
@@ -8,6 +9,7 @@ export default async function AppleSection({ ctx, sourceUrl }: { ctx: EntityCont
   return (
     <PlatformButton
       platform="apple_music"
+      canAddToLibrary={canAddToAppleLibrary()}
       className="apple"
       noMatchLabel="No confident match — Search Apple Music"
       url={result.url}

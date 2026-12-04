@@ -1,5 +1,7 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, type MouseEvent } from 'react';
+import { useMuzak } from '../MuzakProvider';
+import AppleLibraryButton from './AppleLibraryButton';
 import { IconAlertTriangle, IconCheck } from '@tabler/icons-react';
 import CandidateList from './CandidateList';
 
@@ -27,6 +29,7 @@ export default function PlatformButton({
   isExplicitSource,
   initialQuery,
   uncertain,
+  canAddToLibrary = false,
 }: {
   platform: 'spotify' | 'apple_music';
   className: string;
@@ -38,7 +41,12 @@ export default function PlatformButton({
   isExplicitSource: boolean;
   initialQuery?: string;
   uncertain?: boolean;
+  canAddToLibrary?: boolean;
 }) {
+  const { preference, appleDevice, remember } = useMuzak();
+  const [probing, setProbing] = useState(false);
+  const probeCleanup = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => probeCleanup.current?.(), []);
   const [currentUrl, setCurrentUrl] = useState(url);
   const [currentMatchedBy, setCurrentMatchedBy] = useState(matchedBy);
   const [currentUncertain, setCurrentUncertain] = useState(!!uncertain);
@@ -83,23 +91,59 @@ export default function PlatformButton({
     }
   }, [active, platform, currentUrl, reportPlatformMatch]);
   const Icon = ICONS[platform];
+  const appleMatch = platform === 'apple_music' && !isNoMatch(active);
+  const muzak = appleMatch && appleDevice && preference === 'yes';
+  const openUrl = `muzak://open?url=${encodeURIComponent(currentUrl)}`;
+  const probe = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!appleMatch || !appleDevice || preference !== null) return;
+    event.preventDefault();
+    if (probing) return;
+    setProbing(true);
+    let left = false;
+    const gone = () => { left = true; };
+    const hidden = () => { if (document.visibilityState === 'hidden') gone(); };
+    window.addEventListener('blur', gone);
+    window.addEventListener('pagehide', gone);
+    document.addEventListener('visibilitychange', hidden);
+    const frame = document.createElement('iframe');
+    frame.style.display = 'none';
+    frame.src = openUrl;
+    document.documentElement.appendChild(frame);
+    const cleanup = () => {
+      clearTimeout(timer);
+      window.removeEventListener('blur', gone);
+      window.removeEventListener('pagehide', gone);
+      document.removeEventListener('visibilitychange', hidden);
+      frame.remove();
+    };
+    const timer = setTimeout(() => {
+      cleanup(); setProbing(false);
+      remember(left ? 'yes' : 'no');
+      if (!left) window.location.href = currentUrl;
+    }, 1000);
+    probeCleanup.current = cleanup;
+  };
 
   return (
     <div>
-      <a href={currentUrl} className={`btn-link ${className}`} target="_blank" rel="noopener noreferrer">
-        <Icon size={28} style={{ flexShrink: 0 }} />
+      <a href={muzak ? openUrl : currentUrl} onClick={probe} aria-busy={probing} aria-label={muzak ? 'Open in Muzak' : undefined} className={`btn-link ${className}`} target={muzak ? undefined : '_blank'} rel="noopener noreferrer">
+        {muzak ? <img src="/muzak-icon.png" alt="" width={28} height={28} style={{ flexShrink: 0 }} /> : <Icon size={28} style={{ flexShrink: 0 }} />}
         {isNoMatch(active) ? (
           <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{noMatchLabel}</span>
         ) : (
           <>
             {active.thumbnail_url && <img src={active.thumbnail_url} alt="" style={{ width: '40px', height: '40px', borderRadius: '4px', objectFit: 'cover', flexShrink: 0 }} />}
             <div style={{ flex: 1, minWidth: 0, textAlign: 'left', overflow: 'hidden' }}>
+              {(muzak || probing) && <div className="apple-open-label" role="status">{probing ? 'Opening…' : 'Open in Muzak'}</div>}
               <div style={{ fontWeight: 'bold', fontSize: '0.9rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cleanTitle(active.title)}</div>
               <div style={{ fontWeight: 'normal', fontSize: '0.8rem', opacity: 0.8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{active.artist}</div>
             </div>
           </>
         )}
       </a>
+      {muzak && <div className="apple-alternatives"><a href={currentUrl} target="_blank" rel="noopener noreferrer">Open in Apple Music instead</a><button type="button" onClick={() => remember('no')}>Not using Muzak?</button></div>}
+      {appleMatch && <AppleLibraryButton url={currentUrl} muzak={muzak} canAdd={canAddToLibrary} />}
       {currentMatchedBy === 'manual' && (
         <div style={{ fontSize: '0.8em', color: 'green', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
           <IconCheck size={14} /> Matched by a human

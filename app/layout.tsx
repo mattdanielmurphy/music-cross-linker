@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import UrlTipFooter from './components/UrlTipFooter';
 import './globals.css';
+import MuzakProvider from './components/MuzakProvider';
 
 export const metadata: Metadata = {
   title: {
@@ -29,7 +30,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        {children}
+        <MuzakProvider>{children}</MuzakProvider>
         <UrlTipFooter />
       </body>
     </html>

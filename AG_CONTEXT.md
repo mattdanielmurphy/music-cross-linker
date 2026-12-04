@@ -1,5 +1,8 @@
 # AG Context
 
+- Apple buttons use `MuzakProvider` for Apple-device-only browser preferences (`slub.muzak`), with `?muzak=1` priming on any page. Unknown browsers probe a hidden custom-scheme iframe for one second before falling back to the Apple HTTPS link.
+- Library actions use `muzak://add?url=…` when Muzak is selected. Otherwise MusicKit v3 loads only on press; `MUSICKIT_TEAM_ID`, `MUSICKIT_KEY_ID`, and `MUSICKIT_PRIVATE_KEY` enable the server flag and `/api/musickit-token` ES256 signing. Missing configuration hides the Apple add action and returns 503. No MusicKit keys are stored client-side beyond the public developer JWT.
+
 # 🛑🛑🛑 READ THIS FIRST — NON-NEGOTIABLE 🛑🛑🛑
 # =============================================
 # THE SPOTIFY WEB API (api.spotify.com, /v1/search, client credentials, etc.)
