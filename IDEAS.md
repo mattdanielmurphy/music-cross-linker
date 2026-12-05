@@ -22,3 +22,11 @@ preview shows.
 - **Artist links are a search, not a page.** `/portishead` works (title "Portishead") but it's the one-segment search
   path. Take: an `/artist/<name>` page (top songs, albums, every service's artist page) would make Muzak's artist Share
   exact; not needed today.
+- **Slub Link (link.slub.cc): links for anything, not just music (2026-12-04).** Rename music.slub.cc to Slub Link and
+  cross-link other media too. The page adapts to the viewer: services you use (e.g. signed in to Apple Music, which we
+  encourage for add-to-library and in-browser playback) come first. Worry: a viewer who only sees Apple Music may think
+  the link only works for Apple Music users. Fix: "Your apps" section on top, every other service always listed below,
+  plus a plain line like "You see Apple Music first because you use it; everyone else sees their own apps."
+  Take: strong for the personal-first part; go slow on "anything". Music works because songs have exact matches on
+  every service. Podcasts, videos, books and places do too, so add those one type at a time. "Anything" with no exact
+  match is just a link shortener. Keep music.slub.cc redirecting.
