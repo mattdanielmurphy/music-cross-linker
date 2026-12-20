@@ -1,4 +1,5 @@
 'use client';
+import MuzakIcon from './MuzakIcon';
 import { useState, useEffect, useRef, type MouseEvent } from 'react';
 import { useMuzak } from '../MuzakProvider';
 import LoadingChip from './LoadingChip';
@@ -136,7 +137,7 @@ export default function PlatformButton({
   return (
     <div>
       {!muzakSearch && <a href={muzak ? openUrl : currentUrl} onClick={probe} aria-busy={probing} aria-label={muzak ? 'Open in Muzak' : undefined} className={`btn-link ${muzak ? 'muzak' : className}`} target={muzak ? undefined : '_blank'} rel="noopener noreferrer">
-        {muzak ? <img src="/muzak-icon.png" alt="" width={28} height={28} style={{ flexShrink: 0 }} /> : <Icon size={28} style={{ flexShrink: 0 }} />}
+        {muzak ? <MuzakIcon /> : <Icon size={28} style={{ flexShrink: 0 }} />}
         {isNoMatch(active) ? (
           <span>{noMatchLabel}</span>
         ) : (

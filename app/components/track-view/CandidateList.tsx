@@ -1,4 +1,5 @@
 'use client';
+import MuzakIcon from './MuzakIcon';
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { IconSearch } from '@tabler/icons-react';
@@ -98,7 +99,7 @@ export default function CandidateList({ platform, candidates, entityId, currentU
     <div style={{ marginTop: muzakSearch ? 0 : '10px' }}>
       {muzakSearch ? (
         <button type="button" className="btn-link muzak" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
-          <img src="/muzak-icon.png" alt="" width={28} height={28} />
+          <MuzakIcon />
           {isOpen ? 'Close search' : 'Find a match for Muzak'}
         </button>
       ) : (

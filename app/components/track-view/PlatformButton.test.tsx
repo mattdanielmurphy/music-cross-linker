@@ -28,7 +28,7 @@ test('Muzak preferences apply to playback, add, pending and missing matches', ()
   const missing = button(false);
   const pending = renderToStaticMarkup(<LoadingChip platform="apple_music" />);
   for (const html of [match, missing, pending]) {
-    expect(html).toContain('/muzak-icon.png');
+    expect(html).toContain('/muzak-icon.png?v=stamp');
     expect(html).not.toMatch(/Apple Music|href="https:\/\/music.apple.com|btn-link apple/);
   }
   expect(match).toContain('muzak://open?url=' + encodeURIComponent(url));

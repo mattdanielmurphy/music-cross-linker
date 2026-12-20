@@ -1,4 +1,5 @@
 'use client';
+import MuzakIcon from './MuzakIcon';
 import { SiSpotify } from 'react-icons/si';
 import { useMuzak } from '../MuzakProvider';
 
@@ -19,7 +20,7 @@ export default function LoadingChip({ platform }: { platform?: 'spotify' | 'appl
       className={`btn-link ${className}`}
       style={{ opacity: 0.7, cursor: 'default' }}
     >
-      {showMuzak ? <img src="/muzak-icon.png" alt="Muzak" width={28} height={28} /> :
+      {showMuzak ? <MuzakIcon alt="Muzak" /> :
         spotify ? <SiSpotify size={28} style={{ flexShrink: 0 }} /> : <span className="spinner" aria-hidden="true" />}
       <span>Searching{platform ? '…' : ' for a match…'}</span>
     </div>
