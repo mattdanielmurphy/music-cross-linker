@@ -1,8 +1,8 @@
-import { cache } from 'react';
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getRecordBySlug, findRecordByTargetUrlOrVideo } from '../lib/slugStore';
-import TrackView from '../components/track-view/TrackView';
+import TrackView, { PendingTrack } from '../components/track-view/TrackView';
 import ResolvingRedirect from '../components/ResolvingRedirect';
 import {
   formatSlug,
@@ -16,23 +16,39 @@ import { normalizeSegment, slugify } from '../lib/slugify';
 
 const MUSIC_HOSTS = ['youtube.com', 'youtu.be', 'music.apple.com', 'spotify.com', 'soundcloud.com'];
 
-/**
- * /artist/album/track and the older /track/artist/title both always mean a song.
- * Returns its true names when iTunes knows it, else names rebuilt from the slugs.
- */
-const resolveSongPath = cache(async (segments: string[]) => {
-  const isLegacy = segments.length === 3 && segments[0] === 'track';
+/** Derive the first paint from the link itself, without waiting for a catalog or database. */
+function parseSongPath(segments: string[]) {
   if (segments.length !== 3 || segments[0] === 'album') return null;
+  const parts = segments[0] === 'track' ? [segments[1], '', segments[2]] : segments;
+  const [artist, album, title] = parts.map(normalizeSegment);
+  return { artist, album, title, slugKey: [artist, album, title].join('/') };
+}
 
-  const [artistSlug, albumSlug, trackSlug] = (isLegacy ? [segments[1], '', segments[2]] : segments).map(normalizeSegment);
-  const song = await lookupSong(artistSlug, albumSlug || null, trackSlug);
+type SongPath = NonNullable<ReturnType<typeof parseSongPath>>;
+type SearchParams = Record<string, string | string[] | undefined>;
+
+async function songNames(path: SongPath, record: ReturnType<typeof getRecordBySlug>) {
+  // Deeper fallback searches belong to the Apple button alone. They must
+  // never delay the player, other services or a messaging app's preview.
+  const song = record ? null : await lookupSong(path.artist, path.album || null, path.title, 'CA', true);
   return {
-    slugKey: `${artistSlug}/${albumSlug}/${trackSlug}`,
-    artist: song?.artist || formatSlug(artistSlug),
-    title: song?.title || formatSlug(trackSlug),
-    albumSlug: song?.album ? slugify(song.album) : albumSlug,
+    artist: record?.artistName || song?.artist || formatSlug(path.artist),
+    track: record?.title || song?.title || formatSlug(path.title),
+    album: song?.album ? slugify(song.album) : path.album,
+    artwork: song?.artwork || null,
   };
-});
+}
+
+async function SongPage({ path, record, videoId, searchParams }: {
+  path: SongPath;
+  record: ReturnType<typeof getRecordBySlug>;
+  videoId?: string;
+  searchParams: SearchParams;
+}) {
+  const { artist, track, album } = await songNames(path, record);
+  return <TrackView artist={artist} track={track} album={album} videoId={videoId} sourceUrl={record?.targetUrl}
+    searchParams={{ ...searchParams, type: 'track' }} />;
+}
 
 export async function generateMetadata({
   params,
@@ -63,7 +79,7 @@ export async function generateMetadata({
       const u = new URL(cleaned);
       if (resolvedSearchParams) {
         for (const [k, v] of Object.entries(resolvedSearchParams)) {
-          if (v !== undefined) {
+          if (v !== undefined && k !== 'muzak') {
             u.searchParams.append(k, Array.isArray(v) ? v[0] : (v as string));
           }
         }
@@ -85,20 +101,20 @@ export async function generateMetadata({
     return buildMeta(pageTitle, pageDescription, imageUrl, imageWidth, imageHeight, resolvedVideoId);
   }
 
-  const songPath = await resolveSongPath(urlSegments);
+  const songPath = parseSongPath(urlSegments);
   const slugKey = songPath?.slugKey || urlSegments.join('/');
   const record = getRecordBySlug(slugKey);
 
   let artist: string | null = null;
   let track: string | null = null;
-  let fallbackVideoId: string | null = record?.videoId || null;
+  const fallbackVideoId = record?.videoId || null;
+  let artwork: string | null | undefined;
 
   if (record) {
     artist = record.artistName;
     track = record.title;
   } else if (songPath) {
-    artist = songPath.artist;
-    track = songPath.title;
+    ({ artist, track, artwork } = await songNames(songPath, record));
   } else if (urlSegments.length === 3 && urlSegments[0] === 'album') {
     artist = formatSlug(urlSegments[1]);
     track = formatSlug(urlSegments[2]);
@@ -121,7 +137,7 @@ export async function generateMetadata({
   const pageDescription = buildPageDescription(artist, track);
 
   const { imageUrl, imageWidth, imageHeight, videoId: resolvedVideoId } =
-    await resolveBestMediaMetadata(artist, track, fallbackVideoId, record?.targetUrl);
+    await resolveBestMediaMetadata(artist, track, fallbackVideoId, record?.targetUrl, artwork);
 
   return buildMeta(pageTitle, pageDescription, imageUrl, imageWidth, imageHeight, resolvedVideoId);
 }
@@ -155,7 +171,7 @@ export default async function Page({
       // Re-attach Next.js parsed search parameters (essential for Apple Music 'i' param)
       if (resolvedSearchParams) {
         for (const [k, v] of Object.entries(resolvedSearchParams)) {
-          if (v !== undefined) {
+          if (v !== undefined && k !== 'muzak') {
             u.searchParams.append(k, Array.isArray(v) ? v[0] : (v as string));
           }
         }
@@ -184,23 +200,19 @@ export default async function Page({
     return <ResolvingRedirect lookupUrl={lookupUrl} videoId={videoId} />;
   }
 
-  // Check store record for 1-segment or 2-segment routes (e.g. 'daniel-lanois/belladonna')
-  const songPath = await resolveSongPath(urlSegments);
+  const songPath = parseSongPath(urlSegments);
   const slugKey = songPath?.slugKey || urlSegments.join('/');
   const record = getRecordBySlug(slugKey);
 
   const videoIdFromQuery = typeof resolvedSearchParams.v === 'string' ? resolvedSearchParams.v : null;
 
   if (songPath) {
+    const videoId = videoIdFromQuery || record?.videoId;
     return (
-      <TrackView
-        artist={record?.artistName || songPath.artist}
-        track={record?.title || songPath.title}
-        album={songPath.albumSlug}
-        videoId={videoIdFromQuery || record?.videoId}
-        sourceUrl={record?.targetUrl}
-        searchParams={{ ...resolvedSearchParams, type: 'track' }}
-      />
+      <Suspense fallback={<PendingTrack artist={record?.artistName || formatSlug(songPath.artist)}
+        title={record?.title || formatSlug(songPath.title)} videoId={videoId} />}>
+        <SongPage path={songPath} record={record} videoId={videoId} searchParams={resolvedSearchParams} />
+      </Suspense>
     );
   }
 

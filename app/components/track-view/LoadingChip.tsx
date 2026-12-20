@@ -1,14 +1,6 @@
-import { SiSpotify, SiApple } from 'react-icons/si';
-
-const ICONS: Record<string, any> = {
-  spotify: SiSpotify,
-  apple_music: SiApple,
-};
-
-const CLASSES: Record<string, string> = {
-  spotify: 'spotify',
-  apple_music: 'apple',
-};
+'use client';
+import { SiSpotify } from 'react-icons/si';
+import { useMuzak } from '../MuzakProvider';
 
 /**
  * Loading placeholder shown in place of a PlatformButton while its match is
@@ -17,15 +9,18 @@ const CLASSES: Record<string, string> = {
  * spinner where the match info will go, instead of popping in late.
  */
 export default function LoadingChip({ platform }: { platform?: 'spotify' | 'apple_music' }) {
-  const Icon = platform ? ICONS[platform] : null;
-  const className = platform ? CLASSES[platform] : '';
+  const { muzak } = useMuzak();
+  const spotify = platform === 'spotify';
+  const showMuzak = platform === 'apple_music' && muzak;
+  const className = spotify ? 'spotify' : showMuzak ? 'muzak' : '';
 
   return (
     <div
       className={`btn-link ${className}`}
       style={{ opacity: 0.7, cursor: 'default' }}
     >
-      {Icon ? <Icon size={28} style={{ flexShrink: 0 }} /> : <span className="spinner" aria-hidden="true" />}
+      {showMuzak ? <img src="/muzak-icon.png" alt="Muzak" width={28} height={28} /> :
+        spotify ? <SiSpotify size={28} style={{ flexShrink: 0 }} /> : <span className="spinner" aria-hidden="true" />}
       <span>Searching{platform ? '…' : ' for a match…'}</span>
     </div>
   );

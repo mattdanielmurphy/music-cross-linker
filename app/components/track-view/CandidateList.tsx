@@ -12,11 +12,11 @@ import MatchCard from './MatchCard';
  * soon as the user edits/submits the query, that same list is replaced with
  * fresh results for the new query — there's never two separate lists.
  */
-export default function CandidateList({ platform, candidates, entityId, currentUrl, initialQuery, onUpdateMatch, isNoMatch }: any) {
+export default function CandidateList({ platform, candidates, entityId, currentUrl, initialQuery, onUpdateMatch, isNoMatch, muzakSearch = false }: any) {
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState(initialQuery || '');
-  const [results, setResults] = useState<any[]>(candidates || []);
+  const [results, setResults] = useState<any[]>(() => (candidates || []).filter((c: any) => !c.source?.endsWith('_fallback')));
   const [limit, setLimit] = useState(10);
   const [searched, setSearched] = useState(false);
   // "This isn't right, but it's the closest available" — lets a manual pick
@@ -77,8 +77,8 @@ export default function CandidateList({ platform, candidates, entityId, currentU
     try {
       const res = await fetch(`/api/entities/${entityId}/search?platform=${platform}&query=${encodeURIComponent(trimmed)}&limit=${currentLimit}`);
       const data = await res.json();
-      if (data.candidates && data.candidates.length > 0) {
-        setResults(data.candidates);
+      if (Array.isArray(data.candidates)) {
+        setResults(data.candidates.filter((c: any) => !c.source?.endsWith('_fallback')));
       }
       setSearched(true);
       if (currentLimit !== limit) setLimit(currentLimit);
@@ -95,23 +95,30 @@ export default function CandidateList({ platform, candidates, entityId, currentU
   };
 
   return (
-    <div style={{ marginTop: '10px' }}>
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        style={{ 
-          background: 'none', 
-          border: 'none', 
-          color: 'var(--text-secondary)', 
-          cursor: 'pointer', 
-          fontSize: '0.85em', 
-          textDecoration: 'underline',
-          transition: 'color 0.2s ease'
-        }}
-        onMouseOver={(e) => e.currentTarget.style.color = 'var(--text-primary)'}
-        onMouseOut={(e) => e.currentTarget.style.color = 'var(--text-secondary)'}
-      >
-        {isOpen ? 'Close' : isNoMatch ? 'See search results' : 'Not Right?'}
-      </button>
+    <div style={{ marginTop: muzakSearch ? 0 : '10px' }}>
+      {muzakSearch ? (
+        <button type="button" className="btn-link muzak" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
+          <img src="/muzak-icon.png" alt="" width={28} height={28} />
+          {isOpen ? 'Close search' : 'Find a match for Muzak'}
+        </button>
+      ) : (
+        <button
+          onClick={() => setIsOpen(!isOpen)}
+          style={{
+            background: 'none',
+            border: 'none',
+            color: 'var(--text-secondary)',
+            cursor: 'pointer',
+            fontSize: '0.85em',
+            textDecoration: 'underline',
+            transition: 'color 0.2s ease'
+          }}
+          onMouseOver={(e) => e.currentTarget.style.color = 'var(--text-primary)'}
+          onMouseOut={(e) => e.currentTarget.style.color = 'var(--text-secondary)'}
+        >
+          {isOpen ? 'Close' : isNoMatch ? 'See search results' : 'Not Right?'}
+        </button>
+      )}
 
       {isOpen && (
         <div style={{ marginTop: '10px', background: 'var(--surface-bg)', border: '1px solid var(--card-border)', borderRadius: 'var(--radius-lg)', padding: '14px', color: 'var(--text-primary)' }}>
@@ -123,7 +130,7 @@ export default function CandidateList({ platform, candidates, entityId, currentU
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Paste URL or search..."
-              style={{ flex: 1, padding: '8px', borderRadius: 'var(--radius-md)', border: '1px solid var(--input-border)', color: 'var(--text-primary)', backgroundColor: 'var(--input-bg)', outline: 'none' }}
+              style={{ minWidth: 0, flex: 1, padding: '8px', borderRadius: 'var(--radius-md)', border: '1px solid var(--input-border)', color: 'var(--text-primary)', backgroundColor: 'var(--input-bg)', outline: 'none' }}
             />
             <button type="submit" disabled={loading} style={{ padding: '8px 12px', cursor: 'pointer', background: 'var(--btn-secondary-bg)', border: '1px solid var(--btn-secondary-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-md)' }}>
               {loading ? '...' : <IconSearch size={18} />}
@@ -136,13 +143,13 @@ export default function CandidateList({ platform, candidates, entityId, currentU
           </label>
 
           <div style={{ maxHeight: '400px', overflowY: 'auto', paddingRight: '4px' }}>
-            {results.length === 0 && (
+            {!loading && results.length === 0 && (
               <p style={{ fontSize: '0.85em', color: '#666' }}>
                 {searched ? 'No matches found.' : 'No candidates yet — try searching above.'}
               </p>
             )}
 
-            {results.filter(c => !(typeof c.source === 'string' && c.source.endsWith('_fallback'))).map((c: any) => (
+            {results.map((c: any) => (
               <MatchCard
                 key={c.id || c.candidate_url}
                 candidate={c}

@@ -18,17 +18,7 @@ export default async function YouTubeSection({
   const isExplicitSource = !!sourceUrl?.includes('youtube.com') || !!sourceUrl?.includes('youtu.be');
 
   if (explicitVideoId) {
-    return (
-      <div className="player-wrapper">
-        <iframe
-          src={`https://www.youtube-nocookie.com/embed/${explicitVideoId}?autoplay=0&rel=0&modestbranding=1&iv_load_policy=3`}
-          title={`${title} by ${artist}`}
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          allowFullScreen
-          suppressHydrationWarning={true}
-        />
-      </div>
-    );
+    return <VideoEmbed videoId={explicitVideoId} artist={artist} title={title} />;
   }
 
   let videoId = '';
@@ -55,5 +45,19 @@ export default async function YouTubeSection({
       currentUrl={crossLink?.url || `https://www.youtube.com/watch?v=${videoId}`}
       searchTerm={ctx.searchTerm}
     />
+  );
+}
+
+export function VideoEmbed({ videoId, artist, title }: { videoId: string; artist: string; title: string }) {
+  return (
+    <div className="player-wrapper">
+      <iframe
+        src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=0&rel=0&modestbranding=1&iv_load_policy=3`}
+        title={`${title} by ${artist}`}
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowFullScreen
+        suppressHydrationWarning={true}
+      />
+    </div>
   );
 }

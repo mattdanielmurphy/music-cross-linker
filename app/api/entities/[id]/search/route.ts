@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cleanAppleUrl } from '@/app/lib/slugify';
 import sql from '@/app/lib/db';
 import { searchYouTubeVideos } from '@/app/lib/youtube';
 
@@ -101,13 +102,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         candidates.push(...allCandidates);
       }
     } else if (platform === 'apple_music') {
-      const itunesSearch = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song,album&limit=${limit}`)
+      const [entity] = await sql`SELECT source_url FROM resolved_entities WHERE id = ${entityId}`;
+      const songOnly = entity?.source_url?.startsWith('track:');
+      const itunesSearch = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=${songOnly ? 'song' : 'song,album'}&limit=${limit}`)
         .then(r => r.json()).catch(() => null);
         
       if (itunesSearch?.results) {
         const rows = itunesSearch.results
           .map((r: any) => ({
-            candidateUrl: (r.trackViewUrl || r.collectionViewUrl)?.split('?')[0] || null,
+            candidateUrl: cleanAppleUrl(r.trackViewUrl || (!songOnly && r.collectionViewUrl) || ''),
             r,
           }))
           .filter((x: any) => x.candidateUrl)
@@ -133,13 +136,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
               thumbnail_url = EXCLUDED.thumbnail_url
             RETURNING *
           `;
-          const allCandidates = await sql`
-            SELECT * FROM match_candidates
-            WHERE entity_id = ${entityId} AND platform = 'apple_music'
-            ORDER BY rank ASC
-            LIMIT ${limit}
-          `;
-          candidates.push(...allCandidates);
+          // Only show results from this query. Older rows can be album-only URLs.
+          candidates.push(...inserted.sort((a, b) => a.rank - b.rank));
         }
       }
     }

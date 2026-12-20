@@ -1,6 +1,6 @@
 # AG Context
 
-- Apple buttons use `MuzakProvider` for Apple-device-only browser preferences (`slub.muzak`), with `?muzak=1` priming on any page. Unknown browsers probe a hidden custom-scheme iframe for one second before falling back to the Apple HTTPS link.
+- Apple buttons use `MuzakProvider` for Apple-device-only browser preferences (`slub.muzak`), with `?muzak=1` priming on any page. Unknown Apple browsers probe a hidden custom-scheme iframe on click before falling back to HTTPS. The player preference belongs only to this browser. Never add the sender’s preference to shared links. When Muzak is selected, use it for playback and library actions, and show the inline candidate picker on misses. A search URL cannot be played by Muzak.
 - Library actions use `muzak://add?url=…` when Muzak is selected. Otherwise MusicKit v3 loads only on press; `MUSICKIT_TEAM_ID`, `MUSICKIT_KEY_ID`, and `MUSICKIT_PRIVATE_KEY` enable the server flag and `/api/musickit-token` ES256 signing. Missing configuration hides the Apple add action and returns 503. No MusicKit keys are stored client-side beyond the public developer JWT.
 
 # 🛑🛑🛑 READ THIS FIRST — NON-NEGOTIABLE 🛑🛑🛑
@@ -191,6 +191,9 @@ Odesli/oEmbed lookup every time. Separate concern from `resolved_entities` —
 this is purely slug ↔ display-metadata, not platform matching state.
 
 ## Song links
+
+- Muzak shares the three slugs without a catalog ID. Match the full title including subtitles before trying the base title. The album ranks recordings. Keep the song ID in manual search results too.
+- For a song path, stream the heading from the URL immediately. Only one initial catalog search feeds the names and preview artwork. Deeper fallbacks belong to the Apple section. The browser applies the cover palette as matches arrive. Avoid replacing a track heading with a video title.
 
 Songs are always `/artist/album/track` (rule and slug format in `AGENTS.md` and
 `app/lib/slugify.ts`). Those pages are forced to `typeHint: 'track'`: iTunes

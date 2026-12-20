@@ -20,6 +20,7 @@
     "react-icons": "^5.7.0"
   },
   "devDependencies": {
+    "@types/bun": "^1.5.0",
     "@types/node": "^20",
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19",

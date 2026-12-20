@@ -2,10 +2,11 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 
 type Preference = 'yes' | 'no' | null;
-const MuzakContext = createContext({ preference: null as Preference, appleDevice: false, remember: (_value: 'yes' | 'no') => {} });
+const MuzakContext = createContext({ preference: null as Preference, appleDevice: false, ready: false, muzak: false, remember: (_value: 'yes' | 'no') => {} });
 
 export default function MuzakProvider({ children }: { children: React.ReactNode }) {
   const [preference, setPreference] = useState<Preference>(null);
+  const [ready, setReady] = useState(false);
   const [appleDevice, setAppleDevice] = useState(false);
   const remember = (value: 'yes' | 'no') => {
     setPreference(value);
@@ -24,8 +25,9 @@ export default function MuzakProvider({ children }: { children: React.ReactNode 
         if (value === 'yes' || value === 'no') setPreference(value);
       } catch {}
     }
+    setReady(true);
   }, []);
-  return <MuzakContext.Provider value={{ preference, appleDevice, remember }}>{children}</MuzakContext.Provider>;
+  return <MuzakContext.Provider value={{ preference, appleDevice, ready, muzak: appleDevice && preference === 'yes', remember }}>{children}</MuzakContext.Provider>;
 }
 
 export const useMuzak = () => useContext(MuzakContext);

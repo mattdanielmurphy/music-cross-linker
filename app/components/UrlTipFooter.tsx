@@ -4,7 +4,7 @@ export default function UrlTipFooter() {
   return (
     <footer className="global-url-tip-footer">
       <p className="url-tip-text">
-        <strong>Tip:</strong> Did you know you can any YouTube, Spotify, or Apple Music URL directly after our domain in the URL? <br/>(e.g. <code>music.slub.cc/https://open.spotify.com/...</code>)
+        <strong>Tip:</strong> Paste a music link directly after our domain. <br/>(e.g. <code>music.slub.cc/https://open.spotify.com/...</code>)
       </p>
     </footer>
   );

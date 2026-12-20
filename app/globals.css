@@ -328,7 +328,7 @@ body {
   justify-content: flex-start;
   gap: 0.75rem;
   padding: 0.6rem 0.9rem;
-  height: 64px;
+  min-height: 64px;
   width: 100%;
   border-radius: var(--radius-md);
   font-weight: 600;
@@ -350,6 +350,23 @@ body {
   color: #000;
   transform: translateY(-2px);
   box-shadow: 0 8px 20px rgba(29, 185, 84, 0.5);
+}
+
+.btn-link.muzak {
+  color: var(--c-text-title, var(--text-primary));
+  background: var(--btn-secondary-bg);
+  border-color: var(--btn-secondary-border);
+  cursor: pointer;
+}
+
+button.btn-link.muzak {
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+
+.btn-link.muzak:hover {
+  background: var(--card-item-selected-bg);
 }
 
 .btn-link.apple {

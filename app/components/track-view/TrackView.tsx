@@ -6,7 +6,7 @@ import { resolveEntity, resolveBestMediaMetadata } from '../../lib/urlResolver';
 import { getPaletteForArtworkUrl, PaletteTheme } from '../../lib/palette';
 import { DynamicThemeProvider } from './DynamicThemeProvider';
 import LinkButtons from '../LinkButtons';
-import YouTubeSection from './YouTubeSection';
+import YouTubeSection, { VideoEmbed } from './YouTubeSection';
 import AppleSection from './AppleSection';
 import SpotifySection from './SpotifySection';
 import PlayerSkeleton from './PlayerSkeleton';
@@ -28,10 +28,6 @@ export default async function TrackView({ artist, track, album, videoId: explici
     country = await detectCountryFromHeaders(h);
   }
 
-  // This is the only thing we block the initial render on: one cheap DB round
-  // trip to find-or-create the canonical entity. Every platform lookup below
-  // (iTunes, Spotify, YouTube) happens independently, in parallel, streamed in
-  // via Suspense as soon as each resolves — the page shell renders instantly.
   let ctx;
   try {
     ctx = await resolveEntity(a, t, country || 'CA', sourceUrl, typeHint, album);
@@ -56,18 +52,21 @@ export default async function TrackView({ artist, track, album, videoId: explici
   const displaySecondary = ctx.canonicalArtist || (parsed ? parsed.secondary : (a || null));
   const displayYear = parsed?.year || null;
 
-  // Resolve best artwork metadata for palette extraction
+  // Song buttons report artwork to DynamicThemeProvider as they stream in.
+  // Never block playback links on downloading and decoding a cover image.
   let initialPalette: PaletteTheme | null = null;
   let initialArtworkUrl: string | null = null;
 
-  try {
-    const media = await resolveBestMediaMetadata(a || displaySecondary, t || displayPrimary, explicitVideoId, sourceUrl);
-    if (media.imageUrl) {
-      initialArtworkUrl = media.imageUrl;
-      initialPalette = await getPaletteForArtworkUrl(media.imageUrl);
+  if (!isSong) {
+    try {
+      const media = await resolveBestMediaMetadata(a || displaySecondary, t || displayPrimary, explicitVideoId, sourceUrl);
+      if (media.imageUrl) {
+        initialArtworkUrl = media.imageUrl;
+        initialPalette = await getPaletteForArtworkUrl(media.imageUrl);
+      }
+    } catch (err) {
+      console.error('Failed to pre-extract artwork palette:', err);
     }
-  } catch (err) {
-    console.error('Failed to pre-extract artwork palette:', err);
   }
 
   return (
@@ -105,3 +104,23 @@ export default async function TrackView({ artist, track, album, videoId: explici
   );
 }
 
+export function PendingTrack({ artist, title, videoId }: { artist: string; title: string; videoId?: string }) {
+  return (
+    <DynamicThemeProvider initialType="track">
+      <div className="main-content">
+        <div className="track-card" aria-busy="true">
+          <header className="track-header">
+            <TypeBadge isAlbum={false} typeHint="track" />
+            <h1 className="track-title accent-text">{title}</h1>
+            <h2 className="track-artist">{artist}</h2>
+          </header>
+          {videoId ? <VideoEmbed videoId={videoId} artist={artist} title={title} /> : <PlayerSkeleton />}
+          <LinkButtons>
+            <LoadingChip platform="spotify" />
+            <LoadingChip platform="apple_music" />
+          </LinkButtons>
+        </div>
+      </div>
+    </DynamicThemeProvider>
+  );
+}

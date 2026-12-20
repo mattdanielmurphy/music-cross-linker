@@ -1,8 +1,9 @@
+import { cache } from 'react';
 import sql from './db';
 import * as cheerio from 'cheerio';
 import { cleanYouTubeTitle, parseYouTubeTitle, parseSpotifyTitle } from './youtube/titleParser';
 import { getTopVideos } from './youtube';
-import { cleanAppleUrl, coreTitle, coreTitleSlug, isAlternateVersion, isAlbumUrl, slugify, NO_ALBUM_SLUG } from './slugify';
+import { cleanAppleUrl, coreTitle, coreTitleSlug, matchesSongTitle, isAlternateVersion, isAlbumUrl, slugify, NO_ALBUM_SLUG } from './slugify';
 
 // ---------------------------------------------------------------------------
 // Shared match confidence classification.
@@ -411,18 +412,18 @@ function rankSongs(results: any[], albumSlug: string | null | undefined, wantsVe
 }
 
 /** iTunes throttles by IP (403s after about 20 calls a minute), so each search is cached for a day. */
-async function searchItunesSongs(term: string, country: string) {
+const searchItunesSongs = cache(async (term: string, country: string) => {
   const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&country=${country.toLowerCase()}&limit=50`;
-  const data = await fetch(url, { next: { revalidate: 86400 } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const data = await fetch(url, { next: { revalidate: 86400 }, signal: AbortSignal.timeout(3000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   return (data?.results || []).filter((r: any) => r.kind === 'song' && r.trackViewUrl);
-}
+});
 
 function isByArtist(r: any, artistSlug: string) {
   return `-${slugify(r.artistName || '')}-`.includes(`-${artistSlug}-`);
 }
 
 function hasTitle(r: any, titleSlug: string) {
-  return slugify(coreTitle((r.trackName || '').replace(/\s*[(\[].*$/, ''))) === titleSlug;
+  return matchesSongTitle(r.trackName || '', titleSlug);
 }
 
 /** The artist's catalogue, for songs that keyword search misses. Cached for a day like searches. */
@@ -440,11 +441,11 @@ async function artistCatalogueSongs(artistSlug: string, country: string) {
  * The artist's own versions of a song. iTunes sometimes buries a song under
  * title-alikes by others, so later steps try the named album, then the catalogue.
  */
-async function findArtistSongs(artistSlug: string, albumSlug: string | null | undefined, titleSlug: string, country: string) {
+async function findArtistSongs(artistSlug: string, albumSlug: string | null | undefined, titleSlug: string, country: string, primaryOnly = false) {
   const words = (s: string) => s.replace(/-/g, ' ');
   const matches = (rows: any[]) => rows.filter((r) => isByArtist(r, artistSlug) && hasTitle(r, titleSlug));
   const found = matches(await searchItunesSongs(`${words(artistSlug)} ${words(titleSlug)}`, country));
-  if (found.length) return found;
+  if (found.length || primaryOnly) return found;
   if (albumSlug && albumSlug !== NO_ALBUM_SLUG) {
     const onAlbum = matches(await searchItunesSongs(`${words(artistSlug)} ${words(albumSlug)}`, country));
     if (onAlbum.length) return onAlbum;
@@ -456,6 +457,7 @@ export interface SongMatch {
   artist: string;
   album: string | null;
   title: string;
+  artwork: string | null;
 }
 
 /** Lower is better: exact album, then deluxe/remaster editions of it, then any other. */
@@ -471,12 +473,12 @@ function albumRank(collectionName: string | null | undefined, albumSlug: string 
  * get their true spelling and punctuation back. The album only ranks results: a
  * wrong album segment still lands on the song. Null when no song has that title.
  */
-export async function lookupSong(artistSlug: string, albumSlug: string | null, trackSlug: string, country = 'CA'): Promise<SongMatch | null> {
-  const songs = await findArtistSongs(artistSlug, albumSlug, coreTitleSlug(trackSlug), country);
+export async function lookupSong(artistSlug: string, albumSlug: string | null, trackSlug: string, country = 'CA', primaryOnly = false): Promise<SongMatch | null> {
+  const songs = await findArtistSongs(artistSlug, albumSlug, coreTitleSlug(trackSlug), country, primaryOnly);
 
   const best = rankSongs(songs, albumSlug, isAlternateVersion(trackSlug))[0];
   if (!best) return null;
-  return { artist: best.artistName, album: best.collectionName || null, title: coreTitle(best.trackName) };
+  return { artist: best.artistName, album: best.collectionName || null, title: coreTitle(best.trackName), artwork: best.artworkUrl100 || null };
 }
 
 export interface CachedMatch {
@@ -535,7 +537,7 @@ export async function resolveEntity(
   if (sourceUrl?.includes('spotify.com')) sourcePlatform = 'spotify';
   if (sourceUrl?.includes('youtube.com') || sourceUrl?.includes('youtu.be')) sourcePlatform = 'youtube';
 
-  if (sourcePlatform === 'youtube' || /[\(\[\{]/.test(cleanTitle)) {
+  if (sourcePlatform === 'youtube' || (typeHint !== 'track' && /[\(\[\{]/.test(cleanTitle))) {
     const parsed = parseYouTubeTitle(cleanTitle, cleanArtist);
     if (parsed.artist && (!cleanArtist || cleanArtist === 'Unknown Artist')) {
       cleanArtist = parsed.artist;
@@ -550,7 +552,7 @@ export async function resolveEntity(
   let isAlbum = false;
   if (typeHint === 'album') isAlbum = true;
   else if (typeHint === 'track') isAlbum = false;
-  else if (sourceUrl?.includes('/album/') || sourceUrl?.includes('entity=album') || sourceUrl?.includes('list=')) {
+  else if (isAlbumUrl(sourceUrl) || sourceUrl?.includes('entity=album') || sourceUrl?.includes('list=')) {
     isAlbum = true;
   } else if (/(?:^|\s)(?:full\s+album|alive\s+\d{4}|live\s+at\s+)(?:$|\s)/i.test(cleanTitle)) {
     isAlbum = true;
@@ -611,7 +613,8 @@ export async function resolveEntity(
       if (albumMatch.length > 0) isAlbum = true;
     }
 
-    const canonical = await sql`SELECT title, artist FROM match_candidates WHERE entity_id = ${entityId} AND title IS NOT NULL AND confidence = 1 ORDER BY rank ASC LIMIT 1`;
+    // A video uploader’s title may already include the artist. Keep the track’s own names.
+    const canonical = trackKey ? [] : await sql`SELECT title, artist FROM match_candidates WHERE entity_id = ${entityId} AND title IS NOT NULL AND confidence = 1 ORDER BY rank ASC LIMIT 1`;
     if (canonical[0]) {
       const parsed = parseSpotifyTitle(canonical[0].title);
       canonicalTitle = parsed.title ? cleanYouTubeTitle(parsed.title) : cleanYouTubeTitle(canonical[0].title);
@@ -778,7 +781,11 @@ export async function resolveApplePlatform(ctx: EntityContext, sourceUrl?: strin
       if (candidateUrl) {
         const isAlbumMatch = r.wrapperType === 'collection' || r.collectionType === 'Album' || (isAlbumUrl(candidateUrl) && r.kind !== 'song');
         const candTitle = r.trackName || r.collectionName;
-        const confidence = classifyMatch(candTitle, r.artistName, cleanTitle, cleanArtist);
+        // A slug has no parentheses. Compare both full titles as slugs before
+        // the general classifier drops qualifiers from the catalog title.
+        const confidence = songOnly && slugify(coreTitle(candTitle)) === coreTitleSlug(slugify(cleanTitle))
+          && slugify(r.artistName) === slugify(cleanArtist)
+          ? 'high' : classifyMatch(candTitle, r.artistName, cleanTitle, cleanArtist);
         const artworkUrl = r.artworkUrl100 ? r.artworkUrl100.replace(/\d+x\d+bb/, '1200x1200bb') : null;
 
         const insertedRow = await sql`
@@ -886,7 +893,17 @@ export async function resolveSpotifyPlatform(ctx: EntityContext, sourceUrl?: str
   const baseUrl = process.env.SPOTAPI_URL;
   const searchSpotify = async (): Promise<SpotapiResult | null> => {
     if (ctx.typeHint === 'track') {
-      const trackResult = baseUrl ? await callSpotapiEntity(baseUrl, 'search-track', searchTerm, cleanTitle, cleanArtist) : null;
+      if (!baseUrl) return null;
+      // The same recording can be listed under a shortened title on compilations.
+      // Give the typed search the named release as well as the full subtitle.
+      const album = ctx.albumSlug;
+      if (album && album !== NO_ALBUM_SLUG && /[(\[]/.test(cleanTitle)) {
+        const query = `${cleanArtist} ${album.replace(/-/g, ' ')} ${cleanTitle}`;
+        const onAlbum = await callSpotapiEntity(baseUrl, 'search-track', query, cleanTitle, cleanArtist);
+        if (onAlbum?.isServerError) return null;
+        if (onAlbum?.url && onAlbum.confidence === 'high') return onAlbum;
+      }
+      const trackResult = await callSpotapiEntity(baseUrl, 'search-track', searchTerm, cleanTitle, cleanArtist);
       return trackResult?.url ? trackResult : null;
     }
     return searchSpotifyViaSpotapi(searchTerm, isAlbum, cleanTitle, cleanArtist);
@@ -896,13 +913,15 @@ export async function resolveSpotifyPlatform(ctx: EntityContext, sourceUrl?: str
   if (cached.spotify) {
     const candidates = await sql`SELECT * FROM match_candidates WHERE entity_id = ${entityId} AND platform = 'spotify' ORDER BY confidence DESC NULLS LAST, rank ASC`;
     const active = candidates.find((c: any) => c.candidate_url === cached.spotify?.url) || candidates[0];
-    const isCachedAlbum = active?.candidate_url?.includes('/album/');
-
     // A saved "uncertain" auto pick gets searched again now and then: the matcher
     // improves (e.g. "Cant" vs "Can't"), and a confident hit should replace it.
     const lowAuto = cached.spotify.matched_by === 'auto' && active?.confidence != null && Number(active.confidence) < 1;
     const savedAt = cached.spotify.updated_at ? new Date(cached.spotify.updated_at).getTime() : 0;
-    if (lowAuto && Date.now() - savedAt > LOW_MATCH_RECHECK_MS) {
+    // The first successful catalog lookup can restore a missing subtitle.
+    // Once the Apple match is saved, normal rechecks resume.
+    const recoveredSubtitle = !cached.apple_music && /[(\[]/.test(cleanTitle) && active?.title &&
+      slugify(active.title) !== slugify(cleanTitle) && normalizeForMatch(active.title) === normalizeForMatch(cleanTitle);
+    if (lowAuto && (recoveredSubtitle || Date.now() - savedAt > LOW_MATCH_RECHECK_MS)) {
       const fresh = await searchSpotify();
       if (fresh?.confidence === 'high') {
         prefetched = fresh;
@@ -910,18 +929,12 @@ export async function resolveSpotifyPlatform(ctx: EntityContext, sourceUrl?: str
         await sql`UPDATE entity_matches SET updated_at = now() WHERE entity_id = ${entityId} AND platform = 'spotify' AND matched_by = 'auto'`;
       }
     }
-  }
-
-  if (cached.spotify && prefetched === undefined) {
-    const candidates = await sql`SELECT * FROM match_candidates WHERE entity_id = ${entityId} AND platform = 'spotify' ORDER BY confidence DESC NULLS LAST, rank ASC`;
-    const active = candidates.find((c: any) => c.candidate_url === cached.spotify?.url) || candidates[0];
-    const isCachedAlbum = active?.candidate_url?.includes('/album/');
-    return {
+    if (!prefetched) return {
       url: cached.spotify.url,
       matchedBy: cached.spotify.matched_by,
       candidates,
       uncertain: cached.spotify.url === sourceUrl || cached.spotify.matched_by === 'explicit' ? false : cached.spotify.uncertain,
-      entityType: isCachedAlbum ? 'album' : 'track',
+      entityType: isAlbumUrl(cached.spotify.url) ? 'album' : 'track',
       artworkUrl: active?.thumbnail_url || null,
       title: active?.title || null,
       artist: active?.artist || null,
@@ -1063,7 +1076,8 @@ export async function resolveBestMediaMetadata(
   artist?: string | null,
   title?: string | null,
   explicitVideoId?: string | null,
-  sourceUrl?: string | null
+  sourceUrl?: string | null,
+  songArtwork?: string | null
 ): Promise<BestMediaMetadata> {
   let videoId = explicitVideoId || null;
   if (!videoId && sourceUrl) {
@@ -1149,8 +1163,13 @@ export async function resolveBestMediaMetadata(
       }
     }
 
-    // Fast inline fallback: if no artwork in DB yet, query iTunes Search for instant 1200px artwork
-    if (!imageUrl && (artist || title)) {
+    // A song preview already made its one catalog query. Don't hold up the
+    // message preview on another search, especially after a miss or timeout.
+    if (songArtwork) {
+      imageUrl = songArtwork.replace(/\d+x\d+bb/, '1200x1200bb');
+      imageWidth = imageHeight = 1200;
+    }
+    if (!imageUrl && songArtwork === undefined && (artist || title)) {
       const term = artist && artist !== 'Unknown Artist' ? `${artist} ${title || ''}`.trim() : (title || '').trim();
       if (term) {
         const itunesRes = await fetch(

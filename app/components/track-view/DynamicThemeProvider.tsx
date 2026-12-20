@@ -66,7 +66,7 @@ export function DynamicThemeProvider({
       const res = await fetch(`/api/palette?url=${encodeURIComponent(url)}`);
       if (res.ok) {
         const data: PaletteTheme = await res.json();
-        setPalette(data);
+        if (currentArtworkRef.current === url) setPalette(data);
       }
     } catch (e) {
       console.error('Failed to load dynamic palette:', e);
@@ -92,10 +92,10 @@ export function DynamicThemeProvider({
     const spotifyMatch = reportsRef.current.get('spotify');
     const candidateArt = appleMatch?.artworkUrl || spotifyMatch?.artworkUrl || report.artworkUrl;
 
-    if (candidateArt && (!palette || candidateArt !== currentArtworkRef.current)) {
+    if (candidateArt && candidateArt !== currentArtworkRef.current) {
       loadPaletteFromArtwork(candidateArt);
     }
-  }, [palette, loadPaletteFromArtwork]);
+  }, [loadPaletteFromArtwork]);
 
   useEffect(() => {
     if (!palette && initialArtworkUrl) {

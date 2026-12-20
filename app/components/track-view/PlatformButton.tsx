@@ -1,6 +1,9 @@
 'use client';
 import { useState, useEffect, useRef, type MouseEvent } from 'react';
 import { useMuzak } from '../MuzakProvider';
+import LoadingChip from './LoadingChip';
+import { isAlbumUrl } from '../../lib/slugify';
+import { parseAppleLibraryUrl } from '../../lib/appleLibrary';
 import AppleLibraryButton from './AppleLibraryButton';
 import { IconAlertTriangle, IconCheck } from '@tabler/icons-react';
 import CandidateList from './CandidateList';
@@ -43,7 +46,7 @@ export default function PlatformButton({
   uncertain?: boolean;
   canAddToLibrary?: boolean;
 }) {
-  const { preference, appleDevice, remember } = useMuzak();
+  const { preference, appleDevice, ready, muzak: prefersMuzak, remember } = useMuzak();
   const [probing, setProbing] = useState(false);
   const probeCleanup = useRef<(() => void) | undefined>(undefined);
   useEffect(() => () => probeCleanup.current?.(), []);
@@ -65,7 +68,7 @@ export default function PlatformButton({
       loadPaletteFromArtwork(candidate.thumbnail_url);
     }
     if (candidate) {
-      const isAlbum = newUrl.includes('/album/') && !newUrl.includes('?i=');
+      const isAlbum = isAlbumUrl(newUrl);
       reportPlatformMatch({
         platform,
         url: newUrl,
@@ -80,7 +83,7 @@ export default function PlatformButton({
 
   useEffect(() => {
     if (active) {
-      const isAlbum = active.candidate_url?.includes('/album/') && !active.candidate_url?.includes('?i=');
+      const isAlbum = isAlbumUrl(active.candidate_url);
       reportPlatformMatch({
         platform,
         url: active.candidate_url || currentUrl,
@@ -91,8 +94,10 @@ export default function PlatformButton({
     }
   }, [active, platform, currentUrl, reportPlatformMatch]);
   const Icon = ICONS[platform];
-  const appleMatch = platform === 'apple_music' && !isNoMatch(active);
-  const muzak = appleMatch && appleDevice && preference === 'yes';
+  const apple = platform === 'apple_music';
+  const appleMatch = apple && !isNoMatch(active) && !!parseAppleLibraryUrl(currentUrl);
+  const muzak = apple && prefersMuzak;
+  const muzakSearch = muzak && !appleMatch;
   const openUrl = `muzak://open?url=${encodeURIComponent(currentUrl)}`;
   const probe = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -125,24 +130,26 @@ export default function PlatformButton({
     probeCleanup.current = cleanup;
   };
 
+  // A remembered player is local to this browser. Don't flash another app during hydration.
+  if (apple && !ready) return <LoadingChip platform={platform} />;
+
   return (
     <div>
-      <a href={muzak ? openUrl : currentUrl} onClick={probe} aria-busy={probing} aria-label={muzak ? 'Open in Muzak' : undefined} className={`btn-link ${className}`} target={muzak ? undefined : '_blank'} rel="noopener noreferrer">
+      {!muzakSearch && <a href={muzak ? openUrl : currentUrl} onClick={probe} aria-busy={probing} aria-label={muzak ? 'Open in Muzak' : undefined} className={`btn-link ${muzak ? 'muzak' : className}`} target={muzak ? undefined : '_blank'} rel="noopener noreferrer">
         {muzak ? <img src="/muzak-icon.png" alt="" width={28} height={28} style={{ flexShrink: 0 }} /> : <Icon size={28} style={{ flexShrink: 0 }} />}
         {isNoMatch(active) ? (
-          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{noMatchLabel}</span>
+          <span>{noMatchLabel}</span>
         ) : (
           <>
             {active.thumbnail_url && <img src={active.thumbnail_url} alt="" style={{ width: '40px', height: '40px', borderRadius: '4px', objectFit: 'cover', flexShrink: 0 }} />}
             <div style={{ flex: 1, minWidth: 0, textAlign: 'left', overflow: 'hidden' }}>
               {(muzak || probing) && <div className="apple-open-label" role="status">{probing ? 'Opening…' : 'Open in Muzak'}</div>}
-              <div style={{ fontWeight: 'bold', fontSize: '0.9rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cleanTitle(active.title)}</div>
-              <div style={{ fontWeight: 'normal', fontSize: '0.8rem', opacity: 0.8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{active.artist}</div>
+              <div style={{ fontWeight: 'bold', fontSize: '0.9rem', overflowWrap: 'anywhere' }}>{cleanTitle(active.title)}</div>
+              <div style={{ fontWeight: 'normal', fontSize: '0.8rem', opacity: 0.8, overflowWrap: 'anywhere' }}>{active.artist}</div>
             </div>
           </>
         )}
-      </a>
-      {muzak && <div className="apple-alternatives"><a href={currentUrl} target="_blank" rel="noopener noreferrer">Open in Apple Music instead</a><button type="button" onClick={() => remember('no')}>Not using Muzak?</button></div>}
+      </a>}
       {appleMatch && <AppleLibraryButton url={currentUrl} muzak={muzak} canAdd={canAddToLibrary} />}
       {currentMatchedBy === 'manual' && (
         <div style={{ fontSize: '0.8em', color: 'green', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -159,8 +166,14 @@ export default function PlatformButton({
           <IconAlertTriangle size={14} /> Uncertain match — might be wrong
         </div>
       )}
-      {entityId && !isExplicitSource && (
-        <CandidateList platform={platform} candidates={candidates} entityId={entityId} currentUrl={currentUrl} onUpdateMatch={handleUpdateMatch} initialQuery={initialQuery} isNoMatch={isNoMatch(active)} />
+      {entityId && (!isExplicitSource || muzakSearch) && (
+        <CandidateList platform={platform} candidates={candidates} entityId={entityId} currentUrl={currentUrl} onUpdateMatch={handleUpdateMatch} initialQuery={initialQuery} isNoMatch={isNoMatch(active) || muzakSearch} muzakSearch={muzakSearch} />
+      )}
+      {apple && appleDevice && !probing && (
+        <div className="apple-alternatives">
+          {muzak ? <button type="button" onClick={() => remember('no')}>Not using Muzak?</button>
+            : <button type="button" onClick={() => remember('yes')}>Use Muzak</button>}
+        </div>
       )}
     </div>
   );

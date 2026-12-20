@@ -61,6 +61,13 @@ export function coreTitleSlug(slug: string) {
   return slugify(coreTitle(slug.replace(/-/g, ' ')));
 }
 
+/** A share slug includes real subtitles. Also accept a request for just the base song. */
+export function matchesSongTitle(title: string, requestedSlug: string) {
+  const full = slugify(coreTitle(title));
+  return !!requestedSlug && (full === requestedSlug ||
+    slugify(coreTitle(title.replace(/\s*[(\[].*$/, ''))) === requestedSlug);
+}
+
 const VERSION_WORDS = /\b(live|remix|mix|acoustic|demo|instrumental|karaoke|edit|rehearsal|session|commentary|version)\b/i;
 
 /** True for alternate takes, so the plain studio song wins when the request names no version. */
